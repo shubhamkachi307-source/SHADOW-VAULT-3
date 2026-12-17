@@ -61,6 +61,7 @@ import com.example.ui.screens.AlbumsScreen
 import com.example.ui.screens.BiometricSetupScreen
 import com.example.ui.screens.ConfirmPinScreen
 import com.example.ui.screens.CreatePinScreen
+import com.example.ui.screens.EncryptedNotesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PhotoViewerScreen
 import com.example.ui.screens.PinRecoveryScreen
@@ -93,6 +94,7 @@ private object Routes {
     const val PHOTOS = "photos"
     const val VIDEOS = "videos"
     const val ALBUMS = "albums"
+    const val NOTES = "notes"
     const val SETTINGS = "settings"
     const val ALBUM_DETAIL = "album_detail/{albumId}"
     const val PHOTO_VIEWER = "photo_viewer/{itemId}"
@@ -113,7 +115,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
 
         val app = application as ShadowVaultApp
-        val authFactory = AuthViewModel.Factory(app.authManager, app.sessionManager)
+        val authFactory = AuthViewModel.Factory(app.authManager, app.sessionManager, app.vaultRepository)
         val vaultFactory = VaultViewModel.Factory(
             vaultRepository = app.vaultRepository,
             authManager = app.authManager,
@@ -380,9 +382,16 @@ private fun UnlockedVaultScaffold(
                             onOpenPhotos = { navigateTopLevel(Routes.PHOTOS) },
                             onOpenVideos = { navigateTopLevel(Routes.VIDEOS) },
                             onOpenAlbums = { navigateTopLevel(Routes.ALBUMS) },
+                            onOpenNotes = { navController.navigate(Routes.NOTES) },
                             onOpenSettings = { navigateTopLevel(Routes.SETTINGS) },
                             onOpenPhotoViewer = { id -> navController.navigate("photo_viewer/$id") },
                             onOpenVideoPlayer = { id -> navController.navigate("video_player/$id") }
+                        )
+                    }
+                    composable(Routes.NOTES) {
+                        EncryptedNotesScreen(
+                            vaultViewModel = vaultViewModel,
+                            onBack = { navController.popBackStack() }
                         )
                     }
                     composable(Routes.PHOTOS) {

@@ -464,13 +464,17 @@ fun VaultUnlockScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "SHADOW VAULT",
+                    text = if (settings.stealthLockHeader) "PIN REQUIRED" else "SHADOW VAULT",
                     style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = 2.5.sp),
                     color = IvoryText
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Enter your 6-digit PIN to decrypt your vault",
+                    text = if (settings.stealthLockHeader) {
+                        "Enter your 6-digit security passcode"
+                    } else {
+                        "Enter your 6-digit PIN to decrypt your vault"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = PlatinumMuted,
                     textAlign = TextAlign.Center

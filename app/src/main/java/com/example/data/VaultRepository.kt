@@ -11,15 +11,21 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Base64
 import com.example.data.local.AlbumDao
 import com.example.data.local.AlbumEntity
 import com.example.data.local.AlbumSummary
 import com.example.data.local.MediaType
+import com.example.data.local.SecurityLogDao
+import com.example.data.local.SecurityLogEntity
 import com.example.data.local.VaultItemDao
 import com.example.data.local.VaultItemEntity
+import com.example.data.local.VaultNoteDao
+import com.example.data.local.VaultNoteEntity
 import com.example.security.CryptoVaultManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -31,10 +37,20 @@ data class ImportSummary(
     val failedCount: Int
 )
 
+data class DecryptedVaultNote(
+    val id: String,
+    val title: String,
+    val body: String,
+    val isPinned: Boolean,
+    val updatedAt: Long
+)
+
 class VaultRepository(
     private val context: Context,
     private val vaultItemDao: VaultItemDao,
     private val albumDao: AlbumDao,
+    private val vaultNoteDao: VaultNoteDao,
+    private val securityLogDao: SecurityLogDao,
     private val cryptoVaultManager: CryptoVaultManager
 ) {
     private val blobsDir: File by lazy {
@@ -48,6 +64,31 @@ class VaultRepository(
     val photos: Flow<List<VaultItemEntity>> = vaultItemDao.observeByType(MediaType.PHOTO)
     val videos: Flow<List<VaultItemEntity>> = vaultItemDao.observeByType(MediaType.VIDEO)
     val albums: Flow<List<AlbumSummary>> = albumDao.observeAlbumsWithCounts()
+    val securityLogs: Flow<List<SecurityLogEntity>> = securityLogDao.observeRecentLogs()
+    val unreadSecurityAlerts: Flow<Int> = securityLogDao.observeUnreadAlertCount()
+    val notes: Flow<List<DecryptedVaultNote>> = vaultNoteDao.observeAllNotes().map { list ->
+        list.map { entity ->
+            val title = runCatching {
+                String(
+                    cryptoVaultManager.decryptBytes(Base64.decode(entity.encryptedTitleB64, Base64.NO_WRAP)),
+                    Charsets.UTF_8
+                )
+            }.getOrDefault("Encrypted Note")
+            val body = runCatching {
+                String(
+                    cryptoVaultManager.decryptBytes(Base64.decode(entity.encryptedBodyB64, Base64.NO_WRAP)),
+                    Charsets.UTF_8
+                )
+            }.getOrDefault("")
+            DecryptedVaultNote(
+                id = entity.id,
+                title = title,
+                body = body,
+                isPinned = entity.isPinned,
+                updatedAt = entity.updatedAt
+            )
+        }
+    }
 
     fun observeAlbum(albumId: String): Flow<AlbumEntity?> = albumDao.observeAlbumById(albumId)
     fun observeAlbumItems(albumId: String): Flow<List<VaultItemEntity>> = vaultItemDao.observeByAlbum(albumId)
@@ -165,6 +206,61 @@ class VaultRepository(
         if (sanitized.isNotEmpty()) {
             vaultItemDao.renameItem(itemId, sanitized)
         }
+    }
+
+    suspend fun toggleFavorite(itemId: String, isFavorite: Boolean) {
+        vaultItemDao.setFavorite(itemId, isFavorite)
+    }
+
+    suspend fun saveEncryptedNote(
+        noteId: String?,
+        title: String,
+        body: String,
+        isPinned: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val id = noteId ?: UUID.randomUUID().toString()
+        val encTitle = Base64.encodeToString(
+            cryptoVaultManager.encryptBytes(title.trim().toByteArray(Charsets.UTF_8)),
+            Base64.NO_WRAP
+        )
+        val encBody = Base64.encodeToString(
+            cryptoVaultManager.encryptBytes(body.toByteArray(Charsets.UTF_8)),
+            Base64.NO_WRAP
+        )
+        vaultNoteDao.upsert(
+            VaultNoteEntity(
+                id = id,
+                encryptedTitleB64 = encTitle,
+                encryptedBodyB64 = encBody,
+                isPinned = isPinned,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun deleteNote(noteId: String) = withContext(Dispatchers.IO) {
+        vaultNoteDao.deleteById(noteId)
+    }
+
+    suspend fun logSecurityEvent(eventType: String, detail: String, isAlert: Boolean) =
+        withContext(Dispatchers.IO) {
+            securityLogDao.insert(
+                SecurityLogEntity(
+                    eventType = eventType,
+                    detail = detail,
+                    isAlert = isAlert,
+                    acknowledged = !isAlert,
+                    timestamp = System.currentTimeMillis()
+                )
+            )
+        }
+
+    suspend fun acknowledgeSecurityAlerts() = withContext(Dispatchers.IO) {
+        securityLogDao.acknowledgeAllAlerts()
+    }
+
+    suspend fun clearSecurityLogs() = withContext(Dispatchers.IO) {
+        securityLogDao.clearAll()
     }
 
     suspend fun moveItemsToAlbum(itemIds: List<String>, albumId: String?) {

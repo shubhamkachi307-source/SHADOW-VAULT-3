@@ -34,6 +34,8 @@ class ShadowVaultApp : Application(), ImageLoaderFactory {
             context = this,
             vaultItemDao = database.vaultItemDao(),
             albumDao = database.albumDao(),
+            vaultNoteDao = database.vaultNoteDao(),
+            securityLogDao = database.securityLogDao(),
             cryptoVaultManager = cryptoVaultManager
         )
     }

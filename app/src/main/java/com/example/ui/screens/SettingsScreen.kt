@@ -16,18 +16,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.ScreenshotMonitor
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,7 +77,10 @@ import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.OnyxBorder
 import com.example.ui.theme.PlatinumMuted
+import com.example.ui.theme.VaultCrimson
 import com.example.ui.theme.VaultEmerald
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun SettingsScreen(
@@ -83,6 +89,7 @@ fun SettingsScreen(
 ) {
     val settings by vaultViewModel.securitySettings.collectAsStateWithLifecycle()
     val stats by vaultViewModel.dashboardStats.collectAsStateWithLifecycle()
+    val securityLogs by vaultViewModel.securityLogs.collectAsStateWithLifecycle()
     val latestRecoveryKey by vaultViewModel.latestRecoveryKey.collectAsStateWithLifecycle()
     val biometricCaps = remember(settings) { vaultViewModel.getBiometricCapabilities() }
     val clipboard = LocalClipboardManager.current
@@ -90,6 +97,7 @@ fun SettingsScreen(
     var showChangePinDialog by remember { mutableStateOf(false) }
     var showAutoLockDialog by remember { mutableStateOf(false) }
     var showSecurityQuestionDialog by remember { mutableStateOf(false) }
+    var showSecurityLogDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -228,6 +236,46 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("settings_flag_secure_switch")
                     )
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingIconBox(Icons.Filled.VisibilityOff)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Stealth Lock Screen", style = MaterialTheme.typography.titleMedium, color = IvoryText)
+                        Text(
+                            text = "Hide Shadow Vault branding on the PIN unlock screen",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PlatinumMuted
+                        )
+                    }
+                    Switch(
+                        checked = settings.stealthLockHeader,
+                        onCheckedChange = { vaultViewModel.setStealthLockHeader(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = ObsidianVoid,
+                            checkedTrackColor = ChampagneGold
+                        ),
+                        modifier = Modifier.testTag("settings_stealth_lock_switch")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                SettingsActionRow(
+                    icon = Icons.Filled.History,
+                    title = "Security & Intruder Log",
+                    subtitle = "${securityLogs.size} event(s) recorded locally",
+                    onClick = {
+                        vaultViewModel.acknowledgeSecurityAlerts()
+                        showSecurityLogDialog = true
+                    },
+                    modifier = Modifier.testTag("settings_security_log_row")
+                )
             }
         }
 
@@ -451,6 +499,69 @@ fun SettingsScreen(
                     onClick = { vaultViewModel.clearLatestRecoveryKey() },
                     colors = ButtonDefaults.buttonColors(containerColor = ChampagneGold, contentColor = ObsidianVoid)
                 ) { Text("Done") }
+            }
+        )
+    }
+
+    if (showSecurityLogDialog) {
+        AlertDialog(
+            onDismissRequest = { showSecurityLogDialog = false },
+            containerColor = ObsidianSurface,
+            titleContentColor = IvoryText,
+            textContentColor = PlatinumMuted,
+            title = { Text("Security & Intruder Log") },
+            text = {
+                if (securityLogs.isEmpty()) {
+                    Text("No unlock or failed attempt events recorded yet.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(securityLogs, key = { it.id }) { log ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ObsidianVoid,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (log.isAlert) VaultCrimson.copy(alpha = 0.55f) else OnyxBorder
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(
+                                        text = log.eventType.replace('_', ' '),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (log.isAlert) VaultCrimson else VaultEmerald
+                                    )
+                                    Text(
+                                        text = log.detail,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = IvoryText
+                                    )
+                                    Text(
+                                        text = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(Date(log.timestamp)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PlatinumMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSecurityLogDialog = false }) {
+                    Text("Close", color = LiquidGold)
+                }
+            },
+            dismissButton = {
+                if (securityLogs.isNotEmpty()) {
+                    TextButton(onClick = { vaultViewModel.clearSecurityLogs() }) {
+                        Text("Clear Log", color = VaultCrimson)
+                    }
+                }
             }
         )
     }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -32,12 +33,14 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -50,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.MediaType
-import com.example.data.local.VaultItemEntity
 import com.example.ui.VaultViewModel
 import com.example.ui.components.ObsidianCard
 import com.example.ui.components.VaultMediaThumbnailCard
@@ -65,6 +67,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.OnyxBorder
 import com.example.ui.theme.OnyxElevated
 import com.example.ui.theme.PlatinumMuted
+import com.example.ui.theme.VaultCrimson
 import com.example.ui.theme.VaultEmerald
 
 @Composable
@@ -73,6 +76,7 @@ fun HomeScreen(
     onOpenPhotos: () -> Unit,
     onOpenVideos: () -> Unit,
     onOpenAlbums: () -> Unit,
+    onOpenNotes: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPhotoViewer: (String) -> Unit,
     onOpenVideoPlayer: (String) -> Unit
@@ -80,6 +84,7 @@ fun HomeScreen(
     val stats by vaultViewModel.dashboardStats.collectAsStateWithLifecycle()
     val allItems by vaultViewModel.allItems.collectAsStateWithLifecycle()
     val importProgress by vaultViewModel.importProgress.collectAsStateWithLifecycle()
+    val unreadAlerts by vaultViewModel.unreadSecurityAlerts.collectAsStateWithLifecycle()
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
@@ -148,6 +153,50 @@ fun HomeScreen(
                 }
             }
 
+            if (unreadAlerts > 0) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = VaultCrimson.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, VaultCrimson.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.WarningAmber,
+                                contentDescription = "Security Alert",
+                                tint = VaultCrimson,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$unreadAlerts Failed Unlock Attempt(s)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = IvoryText
+                                )
+                                Text(
+                                    text = "Recorded in your offline Security Audit Log",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PlatinumMuted
+                                )
+                            }
+                            TextButton(onClick = {
+                                vaultViewModel.acknowledgeSecurityAlerts()
+                                onOpenSettings()
+                            }) {
+                                Text("Inspect", color = LiquidGold)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (importProgress != null) {
                 item {
                     val progress = importProgress!!
@@ -206,7 +255,7 @@ fun HomeScreen(
                                     color = IvoryText
                                 )
                                 Text(
-                                    text = formatFileSize(stats.totalEncryptedBytes) + " protected",
+                                    text = "${formatFileSize(stats.totalEncryptedBytes)} protected • ${stats.noteCount} notes",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = PlatinumMuted
                                 )
@@ -227,7 +276,52 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    if (stats.totalEncryptedBytes > 0L) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        val photoFraction = (stats.photoBytes.toFloat() / stats.totalEncryptedBytes.toFloat()).coerceIn(0f, 1f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(OnyxElevated)
+                        ) {
+                            if (photoFraction > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(photoFraction)
+                                        .height(6.dp)
+                                        .background(LiquidGold)
+                                )
+                            }
+                            if (photoFraction < 1f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(6.dp)
+                                        .background(ChampagneGold.copy(alpha = 0.4f))
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Photos: ${formatFileSize(stats.photoBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LiquidGold
+                            )
+                            Text(
+                                text = "Videos: ${formatFileSize(stats.videoBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PlatinumMuted
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -235,7 +329,8 @@ fun HomeScreen(
                     ) {
                         HeroMetricChip("Photos", "${stats.photoCount}", Modifier.weight(1f))
                         HeroMetricChip("Videos", "${stats.videoCount}", Modifier.weight(1f))
-                        HeroMetricChip("Albums", "${stats.albumCount}", Modifier.weight(1f))
+                        HeroMetricChip("Starred", "${stats.starredCount}", Modifier.weight(1f))
+                        HeroMetricChip("Notes", "${stats.noteCount}", Modifier.weight(1f))
                     }
                 }
             }
@@ -316,9 +411,16 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                         VaultCategoryCard(
+                            icon = Icons.Filled.Description,
+                            title = "Encrypted Notes",
+                            countText = "${stats.noteCount} notes",
+                            onClick = onOpenNotes,
+                            modifier = Modifier.weight(1f)
+                        )
+                        VaultCategoryCard(
                             icon = Icons.Filled.Settings,
                             title = "Security",
-                            countText = "PIN & Biometrics",
+                            countText = "Audit & Lock",
                             onClick = onOpenSettings,
                             modifier = Modifier.weight(1f)
                         )
@@ -362,9 +464,23 @@ fun HomeScreen(
                                     .testTag("dashboard_albums_card")
                             )
                             VaultCategoryCard(
+                                icon = Icons.Filled.Description,
+                                title = "Encrypted Notes",
+                                countText = "${stats.noteCount} notes",
+                                onClick = onOpenNotes,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("dashboard_notes_card")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            VaultCategoryCard(
                                 icon = Icons.Filled.Settings,
-                                title = "Settings",
-                                countText = "Lock & Recovery",
+                                title = "Security & Audit",
+                                countText = "Lock, Logs & Recovery",
                                 onClick = onOpenSettings,
                                 modifier = Modifier
                                     .weight(1f)
@@ -419,7 +535,7 @@ private fun HeroMetricChip(
         border = BorderStroke(1.dp, OnyxBorder)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(

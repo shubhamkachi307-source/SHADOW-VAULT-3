@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -238,6 +240,16 @@ fun VideoPlayerScreen(
                         text = "Streaming In-Memory • AES-256-GCM",
                         style = MaterialTheme.typography.labelSmall,
                         color = LiquidGold
+                    )
+                }
+                IconButton(
+                    onClick = { vaultViewModel.toggleFavorite(currentItem.id, !currentItem.isFavorite) },
+                    modifier = Modifier.testTag("video_favorite_button")
+                ) {
+                    Icon(
+                        imageVector = if (currentItem.isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        contentDescription = if (currentItem.isFavorite) "Remove from Starred" else "Add to Starred",
+                        tint = if (currentItem.isFavorite) LiquidGold else PlatinumMuted
                     )
                 }
                 IconButton(

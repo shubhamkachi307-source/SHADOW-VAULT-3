@@ -5,7 +5,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -32,7 +32,12 @@ import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +80,13 @@ import com.example.ui.theme.OnyxBorder
 import com.example.ui.theme.OnyxElevated
 import com.example.ui.theme.PlatinumMuted
 import com.example.ui.theme.VaultCrimson
+
+private enum class VaultSortOrder(val label: String) {
+    NEWEST("Newest"),
+    OLDEST("Oldest"),
+    LARGEST("Largest"),
+    NAME("Name A-Z")
+}
 
 @Composable
 fun PrivatePhotosScreen(
@@ -132,15 +144,28 @@ private fun PrivateMediaVaultScreen(
     val importProgress by vaultViewModel.importProgress.collectAsStateWithLifecycle()
 
     var searchQuery by remember { mutableStateOf("") }
+    var starredOnly by remember { mutableStateOf(false) }
+    var sortOrder by remember { mutableStateOf(VaultSortOrder.NEWEST) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showMoveAlbumDialog by remember { mutableStateOf(false) }
     var restoreCandidate by remember { mutableStateOf<VaultItemEntity?>(null) }
 
-    val filteredItems = remember(items, searchQuery) {
-        if (searchQuery.isBlank()) items
-        else items.filter { it.displayName.contains(searchQuery.trim(), ignoreCase = true) }
+    val filteredItems = remember(items, searchQuery, starredOnly, sortOrder) {
+        val base = items.filter { item ->
+            val matchesQuery = searchQuery.isBlank() ||
+                item.displayName.contains(searchQuery.trim(), ignoreCase = true)
+            val matchesStar = !starredOnly || item.isFavorite
+            matchesQuery && matchesStar
+        }
+        when (sortOrder) {
+            VaultSortOrder.NEWEST -> base.sortedByDescending { it.createdAt }
+            VaultSortOrder.OLDEST -> base.sortedBy { it.createdAt }
+            VaultSortOrder.LARGEST -> base.sortedByDescending { it.originalSizeBytes }
+            VaultSortOrder.NAME -> base.sortedBy { it.displayName.lowercase() }
+        }
     }
 
     val mediaPicker = rememberLauncherForActivityResult(
@@ -205,18 +230,50 @@ private fun PrivateMediaVaultScreen(
                 }
 
                 if (items.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            selectionMode = !selectionMode
-                            if (!selectionMode) selectedIds = emptySet()
-                        },
-                        modifier = Modifier.testTag("media_select_mode_button")
-                    ) {
-                        Icon(
-                            imageVector = if (selectionMode) Icons.Filled.Close else Icons.Filled.Checklist,
-                            contentDescription = if (selectionMode) "Exit Selection" else "Select Items",
-                            tint = LiquidGold
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            IconButton(onClick = { sortMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = "Sort media",
+                                    tint = LiquidGold
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                                containerColor = ObsidianSurface
+                            ) {
+                                VaultSortOrder.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = option.label,
+                                                color = if (sortOrder == option) LiquidGold else IvoryText
+                                            )
+                                        },
+                                        onClick = {
+                                            sortOrder = option
+                                            sortMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                selectionMode = !selectionMode
+                                if (!selectionMode) selectedIds = emptySet()
+                            },
+                            modifier = Modifier.testTag("media_select_mode_button")
+                        ) {
+                            Icon(
+                                imageVector = if (selectionMode) Icons.Filled.Close else Icons.Filled.Checklist,
+                                contentDescription = if (selectionMode) "Exit Selection" else "Select Items",
+                                tint = LiquidGold
+                            )
+                        }
                     }
                 }
             }
@@ -233,7 +290,7 @@ private fun PrivateMediaVaultScreen(
             }
 
             if (items.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -246,6 +303,37 @@ private fun PrivateMediaVaultScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !starredOnly,
+                        onClick = { starredOnly = false },
+                        label = { Text("All (${items.size})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = GoldWash,
+                            selectedLabelColor = LiquidGold,
+                            labelColor = PlatinumMuted
+                        )
+                    )
+                    FilterChip(
+                        selected = starredOnly,
+                        onClick = { starredOnly = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text("Starred (${items.count { it.isFavorite }})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = GoldWash,
+                            selectedLabelColor = LiquidGold,
+                            selectedLeadingIconColor = LiquidGold,
+                            labelColor = PlatinumMuted
+                        )
+                    )
+                }
             }
 
             AnimatedVisibility(visible = selectionMode && selectedIds.isNotEmpty()) {
@@ -295,7 +383,7 @@ private fun PrivateMediaVaultScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             if (filteredItems.isEmpty()) {
                 Box(
@@ -313,7 +401,7 @@ private fun PrivateMediaVaultScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = emptyIcon,
+                                    imageVector = if (starredOnly) Icons.Filled.Star else emptyIcon,
                                     contentDescription = null,
                                     tint = LiquidGold,
                                     modifier = Modifier.size(34.dp)
@@ -321,19 +409,25 @@ private fun PrivateMediaVaultScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text(emptyTitle, style = MaterialTheme.typography.titleLarge, color = IvoryText)
+                        Text(
+                            text = if (starredOnly) "No Starred Items" else emptyTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = IvoryText
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = emptySubtitle,
+                            text = if (starredOnly) "Tap the star icon in the viewer to mark important encrypted files." else emptySubtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = PlatinumMuted,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        GoldPrimaryButton(
-                            text = "Import from Photo Picker",
-                            onClick = { launchImport() }
-                        )
+                        if (!starredOnly) {
+                            Spacer(modifier = Modifier.height(20.dp))
+                            GoldPrimaryButton(
+                                text = "Import from Photo Picker",
+                                onClick = { launchImport() }
+                            )
+                        }
                     }
                 }
             } else {

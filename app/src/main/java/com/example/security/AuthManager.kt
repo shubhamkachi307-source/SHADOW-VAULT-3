@@ -41,6 +41,7 @@ data class SecuritySettings(
     val isBiometricEnabled: Boolean = false,
     val autoLockDelaySeconds: Int = 0, // 0 = lock immediately on background
     val screenCaptureBlocked: Boolean = true,
+    val stealthLockHeader: Boolean = false,
     val hasSecurityQuestion: Boolean = false,
     val securityQuestionText: String = "",
     val failedAttempts: Int = 0,
@@ -74,6 +75,7 @@ class AuthManager(
         private val KEY_BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         private val KEY_AUTO_LOCK_SECONDS = intPreferencesKey("auto_lock_seconds")
         private val KEY_SCREEN_SECURE = booleanPreferencesKey("screen_capture_blocked")
+        private val KEY_STEALTH_LOCK = booleanPreferencesKey("stealth_lock_header")
         private val KEY_FAILED_ATTEMPTS = intPreferencesKey("failed_attempts")
         private val KEY_LOCKOUT_UNTIL = longPreferencesKey("lockout_until_ms")
     }
@@ -90,6 +92,7 @@ class AuthManager(
             isBiometricEnabled = prefs[KEY_BIOMETRIC_ENABLED] ?: false,
             autoLockDelaySeconds = prefs[KEY_AUTO_LOCK_SECONDS] ?: 0,
             screenCaptureBlocked = prefs[KEY_SCREEN_SECURE] ?: true,
+            stealthLockHeader = prefs[KEY_STEALTH_LOCK] ?: false,
             hasSecurityQuestion = prefs[KEY_SEC_ANSWER_HASH] != null && questionText.isNotBlank(),
             securityQuestionText = questionText,
             failedAttempts = prefs[KEY_FAILED_ATTEMPTS] ?: 0,
@@ -268,6 +271,10 @@ class AuthManager(
 
     suspend fun setScreenCaptureBlocked(blocked: Boolean) {
         context.authDataStore.edit { it[KEY_SCREEN_SECURE] = blocked }
+    }
+
+    suspend fun setStealthLockHeader(enabled: Boolean) {
+        context.authDataStore.edit { it[KEY_STEALTH_LOCK] = enabled }
     }
 
     /**

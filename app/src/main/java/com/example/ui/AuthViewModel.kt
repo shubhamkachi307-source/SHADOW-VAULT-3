@@ -4,6 +4,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.VaultRepository
 import com.example.security.AuthManager
 import com.example.security.BiometricCapabilities
 import com.example.security.PinVerifyResult
@@ -31,7 +32,8 @@ data class AuthUiState(
 
 class AuthViewModel(
     private val authManager: AuthManager,
-    private val sessionManager: VaultSessionManager
+    private val sessionManager: VaultSessionManager,
+    private val vaultRepository: VaultRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -171,6 +173,7 @@ class AuthViewModel(
             _uiState.update { it.copy(isBusy = true, errorMessage = null) }
             when (val result = authManager.verifyPin(pin)) {
                 is PinVerifyResult.Success -> {
+                    vaultRepository.logSecurityEvent("UNLOCK_SUCCESS", "Unlocked via 6-digit PIN", isAlert = false)
                     _uiState.update {
                         it.copy(
                             isBusy = false,
@@ -181,6 +184,11 @@ class AuthViewModel(
                     sessionManager.unlock()
                 }
                 is PinVerifyResult.Invalid -> {
+                    vaultRepository.logSecurityEvent(
+                        "PIN_FAILED",
+                        "Incorrect 6-digit PIN entered (${result.remainingBeforeCooldown} left before cooldown)",
+                        isAlert = true
+                    )
                     _uiState.update {
                         it.copy(
                             isBusy = false,
@@ -190,6 +198,11 @@ class AuthViewModel(
                     }
                 }
                 is PinVerifyResult.LockedOut -> {
+                    vaultRepository.logSecurityEvent(
+                        "LOCKOUT_TRIGGERED",
+                        "Brute-force cooldown activated for ${result.remainingSeconds}s",
+                        isAlert = true
+                    )
                     _uiState.update {
                         it.copy(
                             isBusy = false,
@@ -215,6 +228,9 @@ class AuthViewModel(
             subtitle = "Authenticate to decrypt your private media",
             negativeButtonText = "Use 6-Digit PIN",
             onSuccess = {
+                viewModelScope.launch {
+                    vaultRepository.logSecurityEvent("UNLOCK_SUCCESS", "Unlocked via Android BiometricPrompt", isAlert = false)
+                }
                 _uiState.update { it.copy(errorMessage = null, lockoutRemainingSeconds = 0L) }
                 sessionManager.unlock()
             },
@@ -264,10 +280,20 @@ class AuthViewModel(
             }
             if (verified) {
                 authManager.updatePin(newPin)
+                vaultRepository.logSecurityEvent(
+                    "PIN_RECOVERED",
+                    if (useSecurityQuestion) "PIN reset via Security Question" else "PIN reset via 24-Char Recovery Key",
+                    isAlert = false
+                )
                 _uiState.update { it.copy(isBusy = false, lockoutRemainingSeconds = 0L, errorMessage = null) }
                 sessionManager.unlock()
                 onSuccess()
             } else {
+                vaultRepository.logSecurityEvent(
+                    "PIN_FAILED",
+                    "Failed offline PIN recovery verification",
+                    isAlert = true
+                )
                 _uiState.update {
                     it.copy(
                         isBusy = false,
@@ -298,11 +324,12 @@ class AuthViewModel(
 
     class Factory(
         private val authManager: AuthManager,
-        private val sessionManager: VaultSessionManager
+        private val sessionManager: VaultSessionManager,
+        private val vaultRepository: VaultRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return AuthViewModel(authManager, sessionManager) as T
+            return AuthViewModel(authManager, sessionManager, vaultRepository) as T
         }
     }
 }

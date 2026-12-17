@@ -6,10 +6,12 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.DecryptedVaultNote
 import com.example.data.VaultRepository
 import com.example.data.local.AlbumEntity
 import com.example.data.local.AlbumSummary
 import com.example.data.local.MediaType
+import com.example.data.local.SecurityLogEntity
 import com.example.data.local.VaultItemEntity
 import com.example.security.AuthManager
 import com.example.security.BiometricCapabilities
@@ -37,6 +39,10 @@ data class VaultDashboardStats(
     val photoCount: Int = 0,
     val videoCount: Int = 0,
     val albumCount: Int = 0,
+    val noteCount: Int = 0,
+    val starredCount: Int = 0,
+    val photoBytes: Long = 0L,
+    val videoBytes: Long = 0L,
     val totalEncryptedBytes: Long = 0L,
     val isHardwareBacked: Boolean = false
 )
@@ -60,22 +66,37 @@ class VaultViewModel(
     val albums: StateFlow<List<AlbumSummary>> = vaultRepository.albums
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val notes: StateFlow<List<DecryptedVaultNote>> = vaultRepository.notes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val securityLogs: StateFlow<List<SecurityLogEntity>> = vaultRepository.securityLogs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val unreadSecurityAlerts: StateFlow<Int> = vaultRepository.unreadSecurityAlerts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val securitySettings: StateFlow<SecuritySettings> = authManager.securitySettingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SecuritySettings())
 
     val dashboardStats: StateFlow<VaultDashboardStats> = combine(
         vaultRepository.allItems,
-        vaultRepository.albums
-    ) { items, albumList ->
-        val photoCount = items.count { it.mediaType == MediaType.PHOTO }
-        val videoCount = items.count { it.mediaType == MediaType.VIDEO }
-        val totalBytes = items.sumOf { it.originalSizeBytes }
+        vaultRepository.albums,
+        vaultRepository.notes
+    ) { items, albumList, noteList ->
+        val photoItems = items.filter { it.mediaType == MediaType.PHOTO }
+        val videoItems = items.filter { it.mediaType == MediaType.VIDEO }
+        val photoBytes = photoItems.sumOf { it.originalSizeBytes }
+        val videoBytes = videoItems.sumOf { it.originalSizeBytes }
         VaultDashboardStats(
             totalItems = items.size,
-            photoCount = photoCount,
-            videoCount = videoCount,
+            photoCount = photoItems.size,
+            videoCount = videoItems.size,
             albumCount = albumList.size,
-            totalEncryptedBytes = totalBytes,
+            noteCount = noteList.size,
+            starredCount = items.count { it.isFavorite },
+            photoBytes = photoBytes,
+            videoBytes = videoBytes,
+            totalEncryptedBytes = photoBytes + videoBytes,
             isHardwareBacked = cryptoVaultManager.isHardwareBacked()
         )
     }.stateIn(
@@ -134,6 +155,56 @@ class VaultViewModel(
         viewModelScope.launch {
             vaultRepository.renameItem(itemId, newName)
             _statusMessage.value = "File renamed"
+        }
+    }
+
+    fun toggleFavorite(itemId: String, favorite: Boolean) {
+        viewModelScope.launch {
+            vaultRepository.toggleFavorite(itemId, favorite)
+        }
+    }
+
+    fun saveNote(noteId: String?, title: String, body: String, isPinned: Boolean) {
+        if (title.isBlank() && body.isBlank()) return
+        viewModelScope.launch {
+            vaultRepository.saveEncryptedNote(
+                noteId = noteId,
+                title = title.ifBlank { "Untitled Note" },
+                body = body,
+                isPinned = isPinned
+            )
+            _statusMessage.value = "Encrypted note saved"
+        }
+    }
+
+    fun deleteNote(noteId: String) {
+        viewModelScope.launch {
+            vaultRepository.deleteNote(noteId)
+            _statusMessage.value = "Encrypted note deleted"
+        }
+    }
+
+    fun acknowledgeSecurityAlerts() {
+        viewModelScope.launch {
+            vaultRepository.acknowledgeSecurityAlerts()
+        }
+    }
+
+    fun clearSecurityLogs() {
+        viewModelScope.launch {
+            vaultRepository.clearSecurityLogs()
+            _statusMessage.value = "Security audit log cleared"
+        }
+    }
+
+    fun setStealthLockHeader(enabled: Boolean) {
+        viewModelScope.launch {
+            authManager.setStealthLockHeader(enabled)
+            _statusMessage.value = if (enabled) {
+                "Stealth lock header enabled"
+            } else {
+                "Stealth lock header disabled"
+            }
         }
     }
 

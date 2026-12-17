@@ -52,7 +52,27 @@ data class VaultItemEntity(
     val originalSizeBytes: Long,
     val durationMs: Long = 0L,
     val albumId: String? = null,
+    val isFavorite: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "vault_notes")
+data class VaultNoteEntity(
+    @PrimaryKey val id: String,
+    val encryptedTitleB64: String,
+    val encryptedBodyB64: String,
+    val isPinned: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "security_logs")
+data class SecurityLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val eventType: String, // UNLOCK_SUCCESS, PIN_FAILED, LOCKOUT_TRIGGERED, PIN_RECOVERED
+    val detail: String,
+    val isAlert: Boolean = false,
+    val acknowledged: Boolean = false,
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 data class AlbumSummary(

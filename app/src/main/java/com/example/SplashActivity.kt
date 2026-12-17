@@ -74,9 +74,9 @@ private fun SplashContent(onFinished: () -> Unit) {
     val alpha = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        alpha.animateTo(1f, animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing))
-        scale.animateTo(1f, animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing))
-        delay(500L)
+        alpha.animateTo(1f, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing))
+        scale.animateTo(1f, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing))
+        delay(220L)
         onFinished()
     }
 

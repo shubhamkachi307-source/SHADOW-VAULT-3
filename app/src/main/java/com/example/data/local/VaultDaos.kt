@@ -32,6 +32,9 @@ interface VaultItemDao {
     @Query("UPDATE vault_items SET displayName = :newName WHERE id = :id")
     suspend fun renameItem(id: String, newName: String)
 
+    @Query("UPDATE vault_items SET isFavorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean)
+
     @Query("UPDATE vault_items SET albumId = :albumId WHERE id IN (:ids)")
     suspend fun assignToAlbum(ids: List<String>, albumId: String?)
 
@@ -68,4 +71,34 @@ interface AlbumDao {
 
     @Query("DELETE FROM albums WHERE id = :id")
     suspend fun deleteById(id: String)
+}
+
+@Dao
+interface VaultNoteDao {
+    @Query("SELECT * FROM vault_notes ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeAllNotes(): Flow<List<VaultNoteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(note: VaultNoteEntity)
+
+    @Query("DELETE FROM vault_notes WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface SecurityLogDao {
+    @Query("SELECT * FROM security_logs ORDER BY timestamp DESC LIMIT 100")
+    fun observeRecentLogs(): Flow<List<SecurityLogEntity>>
+
+    @Query("SELECT COUNT(*) FROM security_logs WHERE isAlert = 1 AND acknowledged = 0")
+    fun observeUnreadAlertCount(): Flow<Int>
+
+    @Insert
+    suspend fun insert(log: SecurityLogEntity)
+
+    @Query("UPDATE security_logs SET acknowledged = 1 WHERE acknowledged = 0")
+    suspend fun acknowledgeAllAlerts()
+
+    @Query("DELETE FROM security_logs")
+    suspend fun clearAll()
 }
