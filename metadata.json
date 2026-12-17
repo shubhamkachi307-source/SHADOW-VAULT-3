@@ -1,0 +1,6 @@
+{
+  "name": "Shadow Vault",
+  "description": "Offline encrypted photo and video vault using Android Keystore AES-256-GCM encryption, Room database, and BiometricPrompt.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

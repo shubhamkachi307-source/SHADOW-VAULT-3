@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Shadow Vault</string>
+    <string name="developer_credit">Developed by Shubham Kachi</string>
+    <string name="vault_tagline">Hardware-Backed Offline Privacy</string>
+</resources>
